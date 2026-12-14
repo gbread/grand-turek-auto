@@ -1053,7 +1053,13 @@ let DB=null,dbTried=false;
 const dbReady=(async()=>{try{if(window.claude&&typeof window.claude.use==='function'){DB=await window.claude.use('db')}}catch(e){DB=null}dbTried=true;return DB})();
 const withTO=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
 let myId=null,boardReq=0;
+/* Supabase leaderboard for the standalone (GitHub Pages) build; the claude.ai artifact uses its own db */
+const SB={url:'https://jjrqalmltshkwkqdaosz.supabase.co',key:'sb_publishable_djExz_G24DczG4-JtJ-hqA_YgOOfqXd'};
+const onClaude=()=>!!(window.claude&&typeof window.claude.use==='function');
+const useSB=()=>!!(SB.url&&SB.key)&&!onClaude();
+async function sbFetch(path,opt){opt=opt||{};const r=await fetch(SB.url+'/rest/v1/'+path,Object.assign({},opt,{headers:Object.assign({apikey:SB.key,Authorization:'Bearer '+SB.key,'Content-Type':'application/json'},opt.headers||{})}));if(!r.ok)throw{code:'http'+r.status};return r}
 async function fetchTop(m){
+  if(useSB()){try{const r=await withTO(sbFetch('scores?select=id,name,score&mode=eq.'+m+'&order=score.desc,created_at.asc&limit=10'),10000);return{list:await r.json(),shared:true}}catch(e){return{list:localList(m).sort((a,b)=>b.score-a.score).slice(0,10),shared:false}}}
   const db=DB||(dbTried?null:await withTO(dbReady,4000).catch(()=>null));
   if(db){try{const s=await withTO(db.collection('lb2_'+m).orderBy('score','desc').limit(10).get(),10000);return{list:s.docs.map(d=>Object.assign({id:d.id},d.data())),shared:true}}catch(e){}}
   return{list:localList(m).sort((a,b)=>b.score-a.score).slice(0,10),shared:false};
@@ -1075,10 +1081,11 @@ $('oform').addEventListener('submit',async e=>{e.preventDefault();
   const sc=MODE==='police'?Math.round(score*10)/10:Math.floor(score);
   const rec={name,score:sc,t:Date.now()};
   const loc=localList(MODE);loc.push(Object.assign({id},rec));loc.sort((a,b)=>b.score-a.score);lsSet('gta_lb2_'+MODE,JSON.stringify(loc.slice(0,50)));
-  let shared=false,err='';
-  const db=DB||await withTO(dbReady,4000).catch(()=>null);
+  let shared=false,err='',rank='';
+  if(useSB()){try{const r=await withTO(sbFetch('scores',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({mode:MODE,name,score:sc})}),10000);const rows=await r.json();if(rows&&rows[0])myId=rows[0].id;shared=true;
+    try{const c=await withTO(sbFetch('scores?select=id&mode=eq.'+MODE+'&score=gt.'+sc,{method:'HEAD',headers:{Prefer:'count=exact'}}),8000);const n=Number((c.headers.get('content-range')||'').split('/')[1]);if(n>=0)rank=' Jsi na '+(n+1)+'. místě.'}catch(x){}}catch(x){err='sb'}}
+  const db=useSB()?null:DB||await withTO(dbReady,4000).catch(()=>null);
   if(db){try{await withTO(db.collection('lb2_'+MODE).doc(id).set(rec),10000);shared=true}catch(x){err=x&&x.code||'chyba'}}
-  let rank='';
   if(shared){try{const s=await withTO(db.collection('lb2_'+MODE).where('score','>',sc).limit(1000).get(),8000);rank=' Jsi na '+(s.size+1)+'. místě.'}catch(x){}}
   $('ostat').textContent=shared?'Zapsáno do sdíleného žebříčku.'+rank:err==='invalid_argument'?'Uloženo jen v tomto prohlížeči: do sdíleného žebříčku smí zapisovat jen lidé s přístupem k úpravám.':'Uloženo jen v tomto prohlížeči, sdílený žebříček teď není dostupný.';
   const r=await fetchTop(MODE);renderBoard($('olb'),r.list,MODE);renderModes();
