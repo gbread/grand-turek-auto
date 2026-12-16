@@ -1204,7 +1204,7 @@ function heliMesh(){const g=new THREE.Group();const add=(w,h,d,c,x,y,z)=>{const 
 let lightsH=null;
 function addHeli(){const P=player,a=rnd(0,TAU);const m=heliMesh();const h={x:P.x+Math.cos(a)*170,z:P.y+Math.sin(a)*170,y:19,vx:0,vz:0,a:0,g:m.g,rot:m.rot,tr:m.tr,bt:4,snd:0,ph:rnd(0,TAU)};m.g.scale.setScalar(.5);scene.add(m.g);helis.push(h)}
 const RINGG=new THREE.RingGeometry(3.2,4,28).rotateX(-Math.PI/2),BOMBG=new THREE.SphereGeometry(.45,10,8);
-function dropBomb(h){const P=player,T_=1.6;const tx=P.x+P.vx*T_*.9+rnd(-3.5,3.5),tz=P.y+P.vy*T_*.9+rnd(-3.5,3.5);
+function dropBomb(h){const P=player,T_=1.6;/* aim a bit ahead and off to one side, so a moving player is grazed rather than hit dead-on */const sp=Math.hypot(P.vx,P.vy),hx=sp>2?P.vx/sp:Math.cos(rnd(0,TAU)),hz=sp>2?P.vy/sp:Math.sin(rnd(0,TAU)),side=(Math.random()<.5?-1:1)*rnd(3.5,7),ahead=sp*T_*rnd(1.05,1.45)+rnd(1,5);const tx=P.x+hx*ahead-hz*side,tz=P.y+hz*ahead+hx*side;
   const m=new THREE.Mesh(BOMBG,mat('#141414'));m.castShadow=true;const r=new THREE.Mesh(RINGG,new THREE.MeshBasicMaterial({color:0xff2a1a,transparent:true,opacity:.8,depthWrite:false}));r.position.set(tx,.08,tz);scene.add(m,r);
   bombs.push({sx:h.x,sz:h.z,sy:h.y-1,tx,tz,t:0,T:T_,m,r});SFX.whistle(tx,tz,T_)}
 function explode(x,z){const R=8.5;
