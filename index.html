@@ -1334,6 +1334,7 @@ function openOver(){
   $('obest').textContent=nb?'Nový osobní rekord!':'Tvůj rekord: '+fmtScore(MODE,best)+' '+unitOf(MODE,best);
   $('oname').value=lsGet('gta_name')||'';$('osave').disabled=false;$('ostat').textContent='';
   loadBoard(MODE,$('olb'),$('ostat'));
+  if(nb)autoImprove(MODE,best,rsc(MODE,score));
   if(!isTouch)setTimeout(()=>$('oname').focus(),50);
 }
 
@@ -1403,18 +1404,51 @@ async function loadBoard(m,ol,note){
 function liEmpty(t){const li=document.createElement('li');li.className='empty';li.textContent=t;return li}
 function renderBoard(ol,list,m){ol.replaceChildren();if(!list.length){ol.appendChild(liEmpty('Zatím nikdo. Buď první.'));return}
   for(const e of list){const li=document.createElement('li');const a=document.createElement('span'),b=document.createElement('span');a.textContent=String(e.name||'Anonym').slice(0,20);const sc=Number(e.score)||0;b.textContent=fmtScore(m,sc)+' '+(m==='police'?'s':m==='clean'?'m':'');li.append(a,b);if(myId&&e.id===myId)li.className='me';ol.appendChild(li)}}
+const rsc=(m,s)=>m==='police'?Math.round(s*10)/10:Math.floor(s);
+function myGet(m){try{return JSON.parse(lsGet(LK('gta_my',m))||'null')}catch(e){return null}}
+function mySet(m,o){lsSet(LK('gta_my',m),JSON.stringify(o))}
+function uuid4(){if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
+/* new personal best + same name + my leaderboard entry still equal to the old best -> raise that entry in place */
+async function autoImprove(m,prevBest,sc){
+  const name=lsGet('gta_name'),my=myGet(m);
+  if(!name||!my||my.id==null||my.name!==name||Math.abs(my.score-rsc(m,prevBest))>.01||!(sc>my.score))return;
+  $('osave').disabled=true;$('ostat').textContent='Aktualizuji tvůj záznam v žebříčku…';
+  let ok=false,rank='';
+  try{
+    if(useSB()){if(!my.sec)throw 0;
+      const r=await withTO(sbFetch('scores?select=name,score&id=eq.'+my.id),8000);const row=(await r.json())[0];
+      if(!row||row.name!==name||Math.abs(row.score-my.score)>.01)throw 0;
+      const u=await withTO(sbFetch('rpc/improve_score',{method:'POST',body:JSON.stringify({p_id:my.id,p_secret:my.sec,p_old:my.score,p_score:sc})}),8000);ok=(await u.json())===true;
+      if(ok)try{const c=await withTO(sbFetch('scores?select=id&mode=eq.'+m+'&score=gt.'+sc,{method:'HEAD',headers:{Prefer:'count=exact'}}),8000);const n=Number((c.headers.get('content-range')||'').split('/')[1]);if(n>=0)rank=' Jsi na '+(n+1)+'. místě.'}catch(x){}
+    }else{const db=DB||await withTO(dbReady,4000).catch(()=>null);if(!db)throw 0;
+      const s=await withTO(db.collection('lb2_'+m).doc(my.id).get(),8000);const d=s&&(typeof s.data==='function'?s.data():s);
+      if(!d||d.name!==name||Math.abs(Number(d.score)-my.score)>.01)throw 0;
+      await withTO(db.collection('lb2_'+m).doc(my.id).set({name,score:sc,t:Date.now()}),10000);ok=true;
+      try{const q=await withTO(db.collection('lb2_'+m).where('score','>',sc).limit(1000).get(),8000);rank=' Jsi na '+(q.size+1)+'. místě.'}catch(x){}}
+  }catch(x){ok=false}
+  if(MODE!==m||state!=='over')return;
+  if(!ok){$('osave').disabled=false;$('ostat').textContent='';return}
+  mySet(m,Object.assign({},my,{score:sc}));myId=my.id;
+  const loc=localList(m);const it=loc.find(e=>e.id===my.lid);if(it)it.score=sc;else loc.push({id:my.id,name,score:sc,t:Date.now()});loc.sort((a,b)=>b.score-a.score);lsSet(LK('gta_lb',m),JSON.stringify(loc.slice(0,50)));
+  $('ostat').textContent='Rekord automaticky zapsán pod jménem '+name+'.'+rank;
+  const r=await fetchTop(m);renderBoard($('olb'),r.list,m);renderModes();
+}
 $('oform').addEventListener('submit',async e=>{e.preventDefault();
   const name=($('oname').value||'').trim().slice(0,20)||'Anonym';lsSet('gta_name',name);$('osave').disabled=true;$('ostat').textContent='Ukládám…';
   const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);myId=id;
-  const sc=MODE==='police'?Math.round(score*10)/10:Math.floor(score);
+  const sc=rsc(MODE,score);
   const rec={name,score:sc,t:Date.now()};
   const loc=localList(MODE);loc.push(Object.assign({id},rec));loc.sort((a,b)=>b.score-a.score);lsSet(LK('gta_lb',MODE),JSON.stringify(loc.slice(0,50)));
-  let shared=false,err='',rank='';
-  if(useSB()){try{const r=await withTO(sbFetch('scores',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({mode:MODE,name,score:sc})}),10000);const rows=await r.json();if(rows&&rows[0])myId=rows[0].id;shared=true;
+  let shared=false,err='',rank='',sec=null;
+  if(useSB()){try{sec=uuid4();let r;
+      try{r=await withTO(sbFetch('scores?select=id',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({mode:MODE,name,score:sc,secret:sec})}),10000)}
+      catch(x){if(x&&x.code!=='http400')throw x;sec=null;r=await withTO(sbFetch('scores?select=id',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({mode:MODE,name,score:sc})}),10000)}
+      const rows=await r.json();if(rows&&rows[0])myId=rows[0].id;shared=true;
     try{const c=await withTO(sbFetch('scores?select=id&mode=eq.'+MODE+'&score=gt.'+sc,{method:'HEAD',headers:{Prefer:'count=exact'}}),8000);const n=Number((c.headers.get('content-range')||'').split('/')[1]);if(n>=0)rank=' Jsi na '+(n+1)+'. místě.'}catch(x){}}catch(x){err='sb'}}
   const db=useSB()?null:DB||await withTO(dbReady,4000).catch(()=>null);
   if(db){try{await withTO(db.collection('lb2_'+MODE).doc(id).set(rec),10000);shared=true}catch(x){err=x&&x.code||'chyba'}}
-  if(shared){try{const s=await withTO(db.collection('lb2_'+MODE).where('score','>',sc).limit(1000).get(),8000);rank=' Jsi na '+(s.size+1)+'. místě.'}catch(x){}}
+  if(shared&&db){try{const s=await withTO(db.collection('lb2_'+MODE).where('score','>',sc).limit(1000).get(),8000);rank=' Jsi na '+(s.size+1)+'. místě.'}catch(x){}}
+  if(shared&&sc>=rsc(MODE,bestOf(MODE))&&(db||sec))mySet(MODE,{id:myId,lid:id,name,score:sc,sec});
   $('ostat').textContent=shared?'Zapsáno do sdíleného žebříčku.'+rank:err==='invalid_argument'?'Uloženo jen v tomto prohlížeči: do sdíleného žebříčku smí zapisovat jen lidé s přístupem k úpravám.':'Uloženo jen v tomto prohlížeči, sdílený žebříček teď není dostupný.';
   const r=await fetchTop(MODE);renderBoard($('olb'),r.list,MODE);renderModes();
 });
