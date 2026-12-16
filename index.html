@@ -66,7 +66,7 @@ ol.lb li.empty::before{content:none}
 #spd{right:12px;bottom:12px;text-align:right}
 #spd .num{font-size:34px;line-height:1}
 #spd small{color:var(--mut);font-size:13px}
-#stars{font-size:15px;font-weight:700;color:#7db4ff;margin-top:2px}#stars:empty{display:none}
+#stars{font-size:15px;font-weight:700;color:#7db4ff;margin-top:2px}#stars:empty{display:none}#stars{font-size:18px;letter-spacing:1px;color:#ffd24a}#bustw{display:none;margin-top:4px;font-size:12px;color:#ff8a7a;font-weight:700}#bustbg{height:8px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden;width:190px}#bustb{height:100%;width:0;background:#ff3b30}
 #feed{position:absolute;left:0;right:0;top:32%;display:flex;flex-direction:column;align-items:center;gap:4px}
 .fm{font-family:Bungee,sans-serif;font-size:clamp(22px,4vw,38px);color:var(--gold);text-shadow:0 3px 0 #000,0 0 18px rgba(0,0,0,.7);animation:fm 1.6s ease-out forwards}
 .fm.bad{color:#ff5a3c}.fm.big2{font-size:clamp(40px,8vw,80px);color:#fff}
@@ -118,7 +118,7 @@ input{font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;border:2p
 
 <div id="hud">
   <div id="hs" class="hbox"><div class="lbl" id="hml">Režim</div><div class="num" id="hsc">0</div><div class="u" id="hun"></div>
-    <div id="hp"><div id="hpb"></div></div><div id="hpl">Stav vozu</div><div id="stars"></div></div>
+    <div id="hp"><div id="hpb"></div></div><div id="hpl">Stav vozu</div><div id="stars"></div><div id="bustw"><span>Zatýkání</span><div id="bustbg"><div id="bustb"></div></div></div></div>
   <div id="ht" class="hbox"><div class="num" id="htm">0:00</div></div>
   <canvas id="mini" width="170" height="170"></canvas>
   <div id="spd" class="hbox"><div class="num" id="hkm">0</div><small>km/h</small></div>
@@ -478,6 +478,7 @@ const VT={
   car:{L:4.4,W:1.8,m:1300,eng:6500,pow:80000,brk:13000,steer:.6,mu:1.0,drag:1.6,rr:25},
   amb:{L:6.0,W:2.2,m:3300,eng:13000,pow:150000,brk:20000,steer:.55,mu:.95,drag:3.4,rr:50},
   pol:{L:4.8,W:1.86,m:1650,eng:12000,pow:185000,brk:17000,steer:.62,mu:1.12,drag:1.7,rr:25},
+  swat:{L:5.8,W:2.25,m:4300,eng:17000,pow:260000,brk:24000,steer:.56,mu:1.12,drag:3,rr:40},
   tv:{L:5.6,W:2.1,m:2900,eng:10000,pow:110000,brk:18000,steer:.55,mu:.95,drag:3.2,rr:45},
   tram:{L:15,W:2.5,m:40000,kin:1}
 };
@@ -488,6 +489,7 @@ const HEAD=new THREE.MeshBasicMaterial({color:0xfff6d8}),TAIL=new THREE.MeshBasi
 function roofTex(kind){const c=document.createElement('canvas');c.width=256;c.height=96;const x=c.getContext('2d');
   if(kind==='amb'){x.fillStyle='#f4f4f0';x.fillRect(0,0,256,96);for(let i=0;i<16;i++){x.fillStyle=i%2?'#e9f200':'#d81b1f';x.fillRect(i*16,0,16,12);x.fillRect(i*16+8*(i%2),84,16,12)}
     x.fillStyle='#1f57c9';x.save();x.translate(70,48);for(let k=0;k<3;k++){x.rotate(Math.PI/3);x.fillRect(-26,-8,52,16)}x.restore();x.fillStyle='#d81b1f';x.font='900 44px Rubik,Arial';x.textAlign='center';x.textBaseline='middle';x.fillText('ZZS',170,50)}
+  else if(kind==='swat'){x.fillStyle='#1b2029';x.fillRect(0,0,256,96);x.fillStyle='#2a6bff';x.fillRect(0,0,256,8);x.fillRect(0,88,256,8);x.fillStyle='#fff';x.font='900 34px Rubik,Arial';x.textAlign='center';x.textBaseline='middle';x.fillText('POLICIE',128,50)}
   else if(kind==='pol'){x.fillStyle='#d0d4d8';x.fillRect(0,0,256,96);x.fillStyle='#1d3f9a';x.fillRect(0,30,256,36);x.fillStyle='#c8f000';x.fillRect(0,22,256,8);x.fillRect(0,66,256,8);x.fillStyle='#fff';x.font='900 30px Rubik,Arial';x.textAlign='center';x.textBaseline='middle';x.fillText('POLICIE',128,49)}
   else{x.fillStyle='#f2f2f2';x.fillRect(0,0,256,96);x.fillStyle='#e0262b';x.fillRect(0,0,256,10);x.fillRect(0,86,256,10);x.fillStyle='#111';x.font='900 56px Rubik,Arial';x.textAlign='center';x.textBaseline='middle';x.fillText('TV',150,50);x.fillStyle='#e0262b';x.beginPath();x.arc(60,48,22,0,TAU);x.fill()}
   const t=new THREE.CanvasTexture(c);return new THREE.MeshLambertMaterial({map:t})}
@@ -515,14 +517,14 @@ function vehMesh(t,col){
     add(L,1.6,W,'#c8102e',0,1.4,0,1);add(L*.97,1.0,W*1.01,GLASS,0,2.7,0,1);add(L,.5,W,'#efe3c3',0,3.45,0,1);
     add(L*.9,.12,W*.8,'#a9a9a9',0,3.76,0);add(1.6,.6,.1,'#333',0,4.1,0);add(.1,.1,1.6,'#333',0,4.4,0);
     add(.1,.5,W*.5,HEAD,L/2,1.6,0);add(.1,.5,W*.5,HEAD,-L/2,1.6,0);
-  }else if(t==='amb'||t==='tv'){
-    const body=t==='amb'?'#e1ea00':'#f0f0f0';
+  }else if(t==='amb'||t==='tv'||t==='swat'){
+    const body=t==='amb'?'#e1ea00':t==='swat'?'#1d222b':'#f0f0f0';
     wheel(1.9,W/2-.16,1,.42);wheel(1.9,-W/2+.16,1,.42);wheel(-1.9,W/2-.16,0,.42);wheel(-1.9,-W/2+.16,0,.42);
     add(4.3,2.2,W,body,-.8,1.5,0,1);add(1.7,1.55,W*.98,body,2.1,1.18,0,1);add(.9,.62,W,GLASS,2.2,1.66,0,1);
-    add(4.34,.3,W+.02,t==='amb'?'#d81b1f':'#e0262b',-.8,1.25,0);
+    add(4.34,.3,W+.02,t==='amb'?'#d81b1f':t==='swat'?'#2a6bff':'#e0262b',-.8,1.25,0);
     roofPlane(t,4.3,W,-.8,2.61);
     for(const s of[-1,1])add(.1,.25,.3,HEAD,L/2,.95,s*.7);
-    if(t==='amb'){lights.push(add(.3,.16,.7,flashA,1.15,2.68,.45),add(.3,.16,.7,flashB,1.15,2.68,-.45),add(.2,.14,.4,flashB,-2.9,2.66,.6),add(.2,.14,.4,flashA,-2.9,2.66,-.6))}
+    if(t==='amb'||t==='swat'){lights.push(add(.3,.16,.7,flashA,1.15,2.68,.45),add(.3,.16,.7,flashB,1.15,2.68,-.45),add(.2,.14,.4,flashB,-2.9,2.66,.6),add(.2,.14,.4,flashA,-2.9,2.66,-.6))}
     else{const d=new THREE.Mesh(CYLG,mat('#cfcfcf'));d.scale.set(.75,.12,.75);d.position.set(-1.6,2.9,0);d.rotation.x=.5;g.add(d);add(.2,.3,.2,'#888',-1.6,2.7,0)}
   }else{
     const c=t==='pol'?'#d3d7db':col;const v=R()<.5;
@@ -555,30 +557,31 @@ class Veh{
   step(dt){
     const P=this.P,c=Math.cos(this.a),s=Math.sin(this.a);
     const vf=this.vx*c+this.vy*s,vl=-this.vx*s+this.vy*c,spd=Math.abs(vf);this.vf=vf;
-    const pl_=this===player;
+    const pl_=this===player,cop_=this.t==='pol'||this.t==='swat',as_=pl_||cop_;
     const maxS=P.steer/(1+spd*.04);
     // drift assist: front wheels self-align with the direction of travel, so countersteer is easy
     const beta=vf>1.5?Math.atan2(vl,vf):0;
     let tgt=this.str*maxS;
-    if(pl_)tgt+=clamp(beta,-.9,.9)*(this.str===0?1:.85);
+    if(as_)tgt+=clamp(beta,-.9,.9)*(this.str===0?1:.85);
     tgt=clamp(tgt,-P.steer,P.steer);
     this.sa+=clamp(tgt-this.sa,-(pl_?4.5:2.6)*dt,(pl_?4.5:2.6)*dt);
     const d=this.sa,A=P.L*.3,B=P.L*.3,N=P.m*4.905,C=P.m*42;
     const den=Math.max(spd,2),sg=vf<-.1?-1:1;
     const af=Math.atan2(vl+this.w*A,den)-d*sg,ar=Math.atan2(vl-this.w*B,den);
-    let muF=P.mu,muR=P.mu*(this.hb?(pl_?.6:.5):(pl_?1.12:1));
+    let muF=P.mu*(this.pop?.78:1),muR=(this.pop?.78:1)*P.mu*(this.hb?(pl_?.6:.5):(pl_?1.12:1));
     let Fx=0;
     if(this.thr>0)Fx=Math.min(P.eng,P.pow/Math.max(spd,1))*this.thr;
     else if(this.thr<0)Fx=vf<-14?0:P.eng*.55*this.thr;
     let bf=this.brk*P.brk;if(this.hb)bf+=P.mu*N*.5;
     if(bf>0){const mb=Math.abs(vf)*P.m/dt;Fx-=Math.sign(vf)*Math.min(bf,mb)}
     Fx-=P.drag*vf*Math.abs(vf)+P.rr*vf;
-    const lon=Math.min(Math.abs(Fx)/(P.mu*N*2),pl_?.45:.9);muR*=Math.sqrt(1-lon*lon);
+    const lon=Math.min(Math.abs(Fx)/(P.mu*N*2),pl_?.45:cop_?.6:.9);muR*=Math.sqrt(1-lon*lon);
     const Ff=clamp(-C*af,-muF*N,muF*N),Fr=clamp(-C*ar,-muR*N,muR*N);
     const cd=Math.cos(d),sd=Math.sin(d);
     const FxL=Fx-Ff*sd,FyL=Ff*cd+Fr;let T=A*Ff*cd-B*Fr;
     // stability control: pull yaw rate toward what the steering asks for (off while the handbrake is held)
-    if((!this.hb||pl_)&&spd>2){const wm=P.mu*9.81/Math.max(spd,4),wd=clamp(vf*Math.tan(d)/(A+B),-wm,wm),lim=P.mu*N*B*(pl_?.7:.4);T+=clamp(-(this.w-wd)*(pl_?(this.hb?.9:2.4):1.2)/this.iI,-lim,lim)}
+    if((!this.hb||pl_)&&spd>2){const wm=P.mu*9.81/Math.max(spd,4),wd=clamp(vf*Math.tan(d)/(A+B),-wm,wm),lim=P.mu*N*B*(as_?.7:.4);T+=clamp(-(this.w-wd)*(pl_?(this.hb?.9:2.4):cop_?2.2:1.2)/this.iI,-lim,lim)}
+    if(pl_&&this.pop){Fx*=.85}
     this.vx+=(FxL*c-FyL*s)/P.m*dt;this.vy+=(FxL*s+FyL*c)/P.m*dt;this.w+=T*this.iI*dt;
     this.slip=Math.abs(vl)+(this.hb&&spd>4?4:0)+(this.brk>.8&&spd>10&&this===player?3.5:0)+(this.thr>.9&&spd<7&&this===player?3.5:0);
     if(spd<.3&&Math.abs(this.thr)<.05&&Math.abs(vl)<.5){this.vx*=.85;this.vy*=.85;this.w*=.85}
@@ -671,7 +674,7 @@ function pedSpawn(p,type,near){
   }
   if(!ok){p.x=rnd(PLAZA.x0+3,PLAZA.x1-3);p.z=rnd(PLAZA.z0+3,PLAZA.z1-3);p.st='roam';p.tx=p.x;p.tz=p.z}
   p.yaw=Math.atan2(p.tz-p.z,p.tx-p.x)||0;
-  pBody.setColorAt(p.i,_c.set(type==='press'?'#1e6fe0':rpick(SHIRT)));pHead.setColorAt(p.i,_c.set(rpick(HAIR)));
+  pBody.setColorAt(p.i,_c.set(type==='press'?'#1e6fe0':type==='cop'?'#22366b':rpick(SHIRT)));pHead.setColorAt(p.i,_c.set(type==='cop'?'#101a38':rpick(HAIR)));
   pBody.instanceColor.needsUpdate=true;pHead.instanceColor.needsUpdate=true;
 }
 function farEnough(x,z,n){const d=Math.hypot(x-n.x,z-n.y);return d>=n.min&&d<=n.max&&(n.vis||!visible(x,z,6))}
@@ -699,6 +702,8 @@ function updPeds(dt){
     if(p.st==='down'){p.timer-=dt;if(p.timer<0&&!visible(p.x,p.z,5))respawnPed(p);continue}
     let sp=p.spd;
     // journalists hunt the player
+    if(p.type==='cop'){const d=Math.hypot(P.x-p.x,P.y-p.z);if(d>170){p.on=false;continue}
+      if(p.st!=='flee'){p.st='chase';const k=Math.max(d,.01),want=P.r*.8+.5;p.tx=P.x+(p.x-P.x)/k*want;p.tz=P.y+(p.z-P.y)/k*want;sp=d<want+.7?0:p.spd}}
     if(p.type==='press'&&state!=='menu'){const d=Math.hypot(P.x-p.x,P.y-p.z);
       if(d<90&&p.st!=='flee'){p.st='chase';p.tx=P.x+Math.cos(p.ang)*8;p.tz=P.y+Math.sin(p.ang)*8;sp=Math.hypot(p.tx-p.x,p.tz-p.z)<3?0:4.3;
         p.flash-=dt;if(p.flash<0&&d<35){p.flash=rnd(.8,2.5);emit(p.x+Math.cos(p.yaw)*.4,1.6,p.z+Math.sin(p.yaw)*.4,0,0,0,.18,7,9,1,1,1,1);if(d<40)auBurst(.05,3000,.05,'highpass')}}
@@ -706,7 +711,7 @@ function updPeds(dt){
     // dodge
     if(p.react>0)p.react-=dt;
     if(p.st!=='flee'&&p.react<=0&&pspd>7){const dx=p.x-P.x,dz=p.z-P.y;if(dx*dx+dz*dz<196){const c=Math.cos(P.a),s=Math.sin(P.a),f=dx*c+dz*s,l=-dx*s+dz*c;
-      if(f>0&&Math.abs(l)<3.5){p.react=2;if(Math.random()<(MODE==='peds'?.5:p.type==='press'?.2:.3)){p.prev=p.st;p.st='flee';p.ft=1.1;const sg=l>=0?1:-1;p.fx=-s*sg;p.fz=c*sg}}}}
+      if(f>0&&Math.abs(l)<3.5){p.react=2;if(Math.random()<(MODE==='peds'?.5:p.type==='press'?.2:p.type==='cop'?.45:.3)){p.prev=p.st;p.st='flee';p.ft=1.1;const sg=l>=0?1:-1;p.fx=-s*sg;p.fz=c*sg}}}}
     if(p.st==='flee'){p.ft-=dt;p.x+=p.fx*5*dt;p.z+=p.fz*5*dt;p.yaw=Math.atan2(p.fz,p.fx);pushOut(p);if(p.ft<0){p.st=p.prev==='chase'?'chase':p.prev==='roam'?'roam':'walk';if(p.st==='walk'&&p.line){const e=linePt(p.line,p.end);p.q=[p.x+(e[0]-p.x)*0,p.z];p.q=null;p.tx=e[0]+p.ox;p.tz=e[1]+p.oz}}}
     else{
       if(p.wait>0){p.wait-=dt;sp=0}
@@ -759,11 +764,43 @@ function addAI(t,kind,near){const v=new Veh(t,0,0,0);v.ai={kind,spd:kind==='amb'
 function nearNode(x,z){let b=null,bd=1e9;for(const n of nodes){if(!n.edges.length)continue;const d=(n.x-x)**2+(n.z-z)**2;if(d<bd){bd=d;b=n}}return b}
 function bfs(a,b){if(a===b)return[b];const prev=new Map([[a,null]]),q=[a];while(q.length){const n=q.shift();if(n===b)break;for(const e of n.edges)if(!prev.has(e.to)){prev.set(e.to,n);q.push(e.to)}}if(!prev.has(b))return[b];const p=[];let n=b;while(n){p.unshift(n);n=prev.get(n)}return p}
 function los(a,b){const dx=b.x-a.x,dz=b.y-a.y,d=Math.hypot(dx,dz),n=Math.ceil(d/4);for(let i=1;i<n;i++){if(blocked(a.x+dx*i/n,a.y+dz*i/n,.5))return false}return true}
+function rayStatic(x,z,c,s,max){const px=-s,pz=c;for(let d=3;d<=max;d+=2){const qx=x+c*d,qz=z+s*d;if(blocked(qx,qz,.3)||blocked(qx+px*1.1,qz+pz*1.1,.2)||blocked(qx-px*1.1,qz-pz*1.1,.2))return d}return 1e9}
+function losWide(a,b){const dx=b.x-a.x,dz=b.y-a.y,d=Math.hypot(dx,dz),n=Math.ceil(d/3),px=-dz/d*1.3,pz=dx/d*1.3;for(let i=1;i<n;i++){const x=a.x+dx*i/n,z=a.y+dz*i/n;if(blocked(x,z,.4)||blocked(x+px,z+pz,.2)||blocked(x-px,z-pz,.2))return false}return true}
+function polAI(v,dt,c,s,spd){
+  const ai=v.ai,P=player,d=Math.hypot(P.x-v.x,P.y-v.y),top=v.t==='swat'?42:46;
+  ai.t-=dt;
+  if(ai.t<=0){ai.t=.3;ai.direct=d<75&&losWide(v,P);if(!ai.direct){const a=nearNode(v.x+c*10,v.y+s*10),b=nearNode(P.x+P.vx*1.5,P.y+P.vy*1.5);ai.path=bfs(a,b);ai.pi=0;
+    // already on the edge towards path[1]? then skip path[0] (no pointless U-turn)
+    const p=ai.path;if(p.length>1){const ex=p[1].x-p[0].x,ez=p[1].z-p[0].z,el=Math.hypot(ex,ez)||1,t=((v.x-p[0].x)*ex+(v.y-p[0].z)*ez)/el,l=Math.abs((v.x-p[0].x)*ez-(v.y-p[0].z)*ex)/el;if(t>-4&&t<el&&l<p[0].hw+8)ai.pi=1}}}
+  let tx,tz,desired;
+  if(ai.direct||!ai.path){const lead=clamp(d/30,0,1.2);tx=P.x+P.vx*lead;tz=P.y+P.vy*lead;const ps=Math.hypot(P.vx,P.vy);desired=Math.min(top,ps*1.15+Math.sqrt(2*7.5*Math.max(0,d-v.hx-P.hx-2.5)))}
+  else{
+    while(ai.pi<ai.path.length-1){const n=ai.path[ai.pi];if(Math.hypot(n.x-v.x,n.z-v.y)<n.hw+5)ai.pi++;else break}
+    const n=ai.path[ai.pi],nn=ai.path[ai.pi+1];tx=n.x;tz=n.z;const dn=Math.hypot(n.x-v.x,n.z-v.y);desired=top;
+    if(nn){const a1=Math.atan2(n.z-v.y,n.x-v.x),a2=Math.atan2(nn.z-n.z,nn.x-n.x);const tu=Math.abs(wrapA(a2-a1));if(tu>.5){desired=Math.min(top,Math.sqrt(150+2*8*Math.max(0,dn-n.hw-4)));
+      if(dn<n.hw+14){const k=1-clamp((dn-n.hw)/14,0,1);tx=lerp(n.x,nn.x,.25*k);tz=lerp(n.z,nn.z,.25*k)}}}
+  }
+  let ang=Math.atan2(-(tx-v.x)*s+(tz-v.y)*c,(tx-v.x)*c+(tz-v.y)*s);
+  // steer around slower traffic instead of ploughing through it
+  let bd=24,bl=0,bo=null;
+  for(const o of vehs){if(o===v||o===P)continue;const dx=o.x-v.x,dz=o.y-v.y;if(dx*dx+dz*dz>700)continue;const f=dx*c+dz*s,l=-dx*s+dz*c;if(f>0&&f<bd&&Math.abs(l)<o.hy+v.hy+1.4){bd=f;bl=l;bo=o}}
+  if(bo){const os=Math.hypot(bo.vx,bo.vy);if(os<spd-1){const side=bl>0?-1:1;const fx=v.x+c*8-s*side*4,fz=v.y+s*8+c*side*4;const sd=blocked(fx,fz,1)?-side:side;ang+=sd*.55*clamp((24-bd)/16,0,1);if(bd<9)desired=Math.min(desired,os+3)}}
+  // brake for walls ahead
+  const rd=rayStatic(v.x,v.y,Math.cos(v.a+v.sa*.5),Math.sin(v.a+v.sa*.5),36);
+  if(rd<1e8){const lim=Math.sqrt(Math.max(0,2*9*(rd-v.hx-2)));if(lim<desired)desired=Math.max(4,lim);if(ai.direct&&rd<12){ai.direct=false;ai.t=0}}
+  if(Math.abs(ang)>.9)desired=Math.min(desired,9);
+  // three-point turn when the target is behind and there is no room
+  if(Math.abs(ang)>2&&spd<7&&rd<14&&ai.rev<=0){ai.rev=.9}
+  return[ang,desired];
+}
 function aiUpdate(v,dt){
   const ai=v.ai;if(v.wreck){v.thr=0;v.brk=.35;v.str=0;v.hb=0;return}
   const c=Math.cos(v.a),s=Math.sin(v.a),spd=Math.abs(v.vf);
   let tx,tz,desired=ai.spd,ang;
+  if(ai.kind==='block'){v.thr=0;v.brk=1;v.str=0;v.hb=0;return}
   if(ai.kind==='pol'){
+    const r=polAI(v,dt,c,s,spd);ang=r[0];desired=r[1];v.hb=0;
+  }else if(ai.kind==='polOLD'){
     ai.t-=dt;const P=player,d=Math.hypot(P.x-v.x,P.y-v.y);
     if(ai.t<=0){ai.t=.45;ai.direct=d<80&&los(v,P);if(!ai.direct){const a=nearNode(v.x+c*12,v.y+s*12),b=nearNode(P.x,P.y);ai.path=bfs(a,b);ai.pi=0}}
     if(ai.direct||!ai.path){const lead=Math.min(d/28,1.1);tx=P.x+P.vx*lead;tz=P.y+P.vy*lead;desired=48}
@@ -836,7 +873,7 @@ function auUpdate(t){const C=AU.ctx;if(!C)return;const ct=C.currentTime;const P=
   const fr=(900+5200*clamp(r+thr*.08,0,1))/60*2;AU.o1.frequency.setTargetAtTime(fr,ct,.05);AU.o2.frequency.setTargetAtTime(fr*.5,ct,.05);
   AU.ef.frequency.setTargetAtTime(280+thr*1100+r*500,ct,.06);AU.eg.gain.setTargetAtTime(play||state==='over'?.07+thr*.07:0,ct,.1);
   AU.sg.gain.setTargetAtTime(play&&P.slip>4&&Math.hypot(P.vx,P.vy)>4?clamp((P.slip-4)*.03,0,.16):0,ct,.05);
-  let sd=1e9,pol=false;for(const v of vehs){if(v.wreck||!(v.t==='amb'||v.t==='pol'))continue;const d=Math.hypot(v.x-P.x,v.y-P.y);if(d<sd){sd=d;pol=v.t==='pol'}}
+  let sd=1e9,pol=false;for(const v of vehs){if(v.wreck||!(v.t==='amb'||v.t==='pol'||v.t==='swat'))continue;const d=Math.hypot(v.x-P.x,v.y-P.y);if(d<sd){sd=d;pol=v.t!=='amb'}}
   const sv=clamp(1-sd/170,0,1)*.09;AU.sn.gain.setTargetAtTime(state==='menu'?sv*.4:sv,ct,.1);
   AU.so.frequency.setTargetAtTime(pol?(t%0.8<.4?740:980):(t%1.2<.6?610:820),ct,.01)}
 
@@ -846,7 +883,7 @@ const MODES={
   amb:{name:'Sanitky',desc:'Sanitka 100 bodů a neublíží ti. Body i za těsné míjení a ignorování šipek.',unit:'sanitek',cars:22,amb:16,peds:60,press:0,tv:0,pol:0,time:120,ic:'<rect x="5" y="10" width="30" height="20" rx="3" fill="currentColor"/><path d="M20 13v14M13 20h14" stroke="#c4472a" stroke-width="4"/>'},
   press:{name:'Novináři',desc:'Novinář 100 bodů, sami si pro tebe přijdou. Body i za styl jízdy.',unit:'novinářů',cars:22,amb:2,peds:45,press:30,tv:4,pol:0,time:120,ic:'<rect x="5" y="13" width="30" height="19" rx="3" fill="currentColor"/><rect x="14" y="9" width="12" height="6" rx="2" fill="currentColor"/><circle cx="20" cy="22" r="6" fill="#0d0d0f"/><circle cx="20" cy="22" r="3" fill="currentColor"/>'},
   peds:{name:'Chodci',desc:'Chodec 100 bodů, ale uskakují. Body i za těsné míjení a šipky.',unit:'chodců',cars:20,amb:2,peds:230,press:0,tv:0,pol:0,time:120,ic:'<circle cx="20" cy="8" r="4" fill="currentColor"/><path d="M20 13v11m0 0l-6 10m6-10l6 10M12 18h16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>'},
-  police:{name:'Útěk před policií',desc:'Přežij co nejdéle. Těsné míjení a jízda proti šipce přidávají sekundy.',unit:'s',cars:24,amb:1,peds:60,press:0,tv:0,pol:2,time:0,ic:'<rect x="13" y="6" width="14" height="7" rx="2" fill="#5aa0ff"/><path d="M6 30h28l-3-9c-1-2-2-3-4-3H13c-2 0-3 1-4 3z" fill="currentColor"/><circle cx="12" cy="31" r="3.4" fill="currentColor"/><circle cx="28" cy="31" r="3.4" fill="currentColor"/>'}
+  police:{name:'Útěk před policií',desc:'Přežij co nejdéle. Honička sílí: pěší hlídky, zátarasy, ostny, vrtulník. Zničená policejní auta přidávají sekundy.',unit:'s',cars:24,amb:1,peds:60,press:0,tv:0,pol:2,time:0,ic:'<rect x="13" y="6" width="14" height="7" rx="2" fill="#5aa0ff"/><path d="M6 30h28l-3-9c-1-2-2-3-4-3H13c-2 0-3 1-4 3z" fill="currentColor"/><circle cx="12" cy="31" r="3.4" fill="currentColor"/><circle cx="28" cy="31" r="3.4" fill="currentColor"/>'}
 };
 const ORDER=['clean','amb','press','peds','police'];
 let MODE='amb',state='load',score=0,tLeft=0,tPlay=0,count=0,bustT=0,polT=0,overT=0,endReason='',T=0,deadT=0;
@@ -875,7 +912,7 @@ function resetWorld(m,attract){
   for(let i=0;i<M.press&&k<MAXP;i++)pedSpawn(peds[k++],'press',{x:START.x,y:START.y,min:40,max:220});
   for(let i=0;i<skids.count;i++)skids.setMatrixAt(i,ZM);skids.instanceMatrix.needsUpdate=true;
   for(const p of PD)p.l=0;
-  score=0;tBonus=0;hits=0;nmCombo=0;arrowPend=null;tPlay=0;bustT=0;polT=0;deadT=0;tLeft=MODES[m]?MODES[m].time:0;
+  clearPolice();player.pop=false;score=0;tBonus=0;hits=0;nmCombo=0;arrowPend=null;tPlay=0;bustT=0;polT=0;deadT=0;tLeft=MODES[m]?MODES[m].time:0;
 }
 function startGame(m){MODE=m;auInit();resetWorld(m,false);state='play';count=3;show('hud');$('hud').classList.add('on');$('touch').classList.toggle('on',isTouch);
   $('hml').textContent=MODES[m].name;lastHud={};msg('3','big2');}
@@ -884,10 +921,12 @@ function toMenu(){state='menu';resetWorld('amb',true);show('menu');$('hud').clas
 function endGame(reason){if(state!=='play')return;state='over';endReason=reason;overT=1.6;player.thr=0;player.brk=.6;player.str=0;player.hb=0}
 function msg(t,cls){const d=document.createElement('div');d.className='fm '+(cls||'');d.textContent=t;$('feed').appendChild(d);setTimeout(()=>d.remove(),1650)}
 
+function wreckChk(v,byP){if(v.wreck||v.dmg<=(v.t==='swat'?150000:v.t==='pol'?75000:26000))return;v.wreck=true;v.deadT=0;for(const l of v.lights)l.visible=false;
+  if(byP&&MODE==='police'&&state==='play'&&(v.t==='pol'||v.t==='swat')){const b=v.t==='swat'?10:5;tBonus+=b;msg((v.t==='swat'?'Zásahovka':'Policejní auto')+' na šrot! +'+b+' s')}}
 function impact(A,B,j,px,py){
   const big=j>2500;
   if(big&&(Math.hypot(px-player.x,py-player.y)<120)){crashSnd(j);if(j>6000)for(let i=0;i<Math.min(12,j/3000);i++)emit(px,1,py,rnd(-4,4),rnd(1,5),rnd(-4,4),.5,.5,.2,1,.8,.4,1)}
-  for(const v of[A,B]){if(v&&v!==player&&v.ai&&v.t!=='tram'){v.dmg+=j;if(v.dmg>26000&&!v.wreck){v.wreck=true;v.deadT=0;for(const l of v.lights)l.visible=false}}}
+  for(const v of[A,B]){if(v&&v!==player&&v.ai&&v.t!=='tram'){v.dmg+=(v.t==='pol'||v.t==='swat')?Math.max(0,j-3500)*1.2:j;wreckChk(v,A===player||B===player)}}
   if(A!==player&&B!==player)return;
   const o=A===player?B:A;
   if(o){o.nm=null;o.nmCool=T+3}
@@ -939,19 +978,92 @@ function hud(){
   $('htm').classList.toggle('warn',MODES[MODE].time>0&&tLeft<10);
   setT('hkm',String(Math.round(Math.hypot(player.vx,player.vy)*3.6)));
   const hp=Math.max(0,Math.round(player.hp));if(lastHud.hp!==hp){lastHud.hp=hp;$('hpb').style.width=hp+'%';$('hpb').style.background=hp>60?'#7bd05a':hp>30?'#f2c14e':'#ff5a3c';$('hpl').textContent='Stav vozu '+hp+' %'}
-  const np=MODE==='police'?vehs.filter(v=>v.t==='pol').length:0;setT('stars',MODE==='police'?'★'.repeat(Math.min(5,Math.ceil(np/2)))+'  '+np+'× policie':'');
+  setT('stars',MODE==='police'?'★'.repeat(wanted)+'☆'.repeat(6-wanted):'');
+  if(MODE==='police'){const b=Math.round(clamp(bustT/BUST,0,1)*100);if(lastHud.bust!==b){lastHud.bust=b;$('bustw').style.display=b>0?'block':'none';$('bustb').style.width=b+'%'}}
   // minimap
   const W=mini.width,s=W/280;mctx.setTransform(1,0,0,1,0,0);mctx.fillStyle='#222';mctx.fillRect(0,0,W,W);
   mctx.translate(W/2,W/2);mctx.scale(s,s);mctx.translate(-player.x,-player.y);mctx.drawImage(mm,X0,Z0,X1-X0,Z1-Z0);
   const dot=(x,z,r,c)=>{mctx.fillStyle=c;mctx.beginPath();mctx.arc(x,z,r,0,TAU);mctx.fill()};
   if(MODE==='peds'||MODE==='press')for(const p of peds){if(!p.on||p.st==='fly'||p.st==='down')continue;if(MODE==='press'&&p.type!=='press')continue;dot(p.x,p.z,p.type==='press'?3.2:2.2,p.type==='press'?'#4fb0ff':'#ffb347')}
-  for(const v of vehs){if(v===player)continue;const c=v.t==='amb'?(v.wreck?'#777':(T*4%2<1?'#fff':'#ff3b30')):v.t==='pol'?(T*5%2<1?'#2a6bff':'#ff3b30'):v.t==='tv'?'#ffd400':v.t==='tram'?'#c8102e':null;if(c)dot(v.x,v.y,v.t==='tram'?4:4.5,c)}
+  for(const v of vehs){if(v===player)continue;const c=v.t==='amb'?(v.wreck?'#777':(T*4%2<1?'#fff':'#ff3b30')):(v.t==='pol'||v.t==='swat')?(T*5%2<1?'#2a6bff':'#ff3b30'):v.t==='tv'?'#ffd400':v.t==='tram'?'#c8102e':null;if(c)dot(v.x,v.y,v.t==='tram'?4:4.5,c)}
+  if(MODE==='police'){for(const p of peds)if(p.on&&p.type==='cop'&&p.st!=='down')dot(p.x,p.z,2.6,'#7db4ff');for(const h of helis)dot(h.x,h.z,6,'#0b1430');for(const b of bombs)dot(b.tx,b.tz,5,T*8%2<1?'#ff3b30':'#ffd400')}
   mctx.save();mctx.translate(player.x,player.y);mctx.rotate(player.a);mctx.fillStyle='#f2c14e';mctx.strokeStyle='#000';mctx.lineWidth=1.5;mctx.beginPath();mctx.moveTo(9,0);mctx.lineTo(-6,6);mctx.lineTo(-3,0);mctx.lineTo(-6,-6);mctx.closePath();mctx.fill();mctx.stroke();mctx.restore();
 }
 
 /* ---------- game tick ---------- */
 let rearL=null,rearR=null;
 const HW={amb:'sanitka',press:'novinář',peds:'chodec'};
+/* ================= POLICE ESCALATION ================= */
+const helis=[],bombs=[],spikes=[];let wanted=1,copT=0,blockT=0;const BUST=2.6;
+const LVLT=[0,0,30,60,95,130,170],LVLMSG=['','','Pěší hlídky!','Zátarasy!','Vrtulník!','Zásahovka a ostny!','Druhý vrtulník!'];
+function removeVeh(v){scene.remove(v.g);const i=vehs.indexOf(v);if(i>=0)vehs.splice(i,1)}
+function clearPolice(){for(const h of helis)scene.remove(h.g);helis.length=0;for(const b of bombs){scene.remove(b.m);scene.remove(b.r)}bombs.length=0;for(const k of spikes)scene.remove(k.m);spikes.length=0;wanted=1;copT=0;blockT=0}
+function boostPol(v,l){v.P=Object.assign({},VT[v.t]);v.P.pow*=1+.09*(l-1);v.P.eng*=1+.07*(l-1);v.P.mu*=1+.025*(l-1)}
+function spawnCop(x,z){const p=peds.find(p=>!p.on);if(!p)return null;pedSpawn(p,'cop',null);p.x=x;p.z=z;pushOut(p);p.st='chase';p.spd=rnd(4.4,5.2)+wanted*.12;return p}
+function heliMesh(){const g=new THREE.Group();const add=(w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(BOX,typeof c==='string'?mat(c,1):c);m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m};
+  add(4.6,2.2,2.4,'#1d3f9a',0,0,0);add(1.6,1.5,2.2,GLASS,2.2,.1,0);add(4.62,.4,2.42,'#c8f000',0,-.5,0);add(5,.5,.5,'#1d3f9a',-4.5,.4,0);add(.9,1.6,.12,'#1d3f9a',-6.8,1,0);
+  add(3.2,.12,.12,'#333',.2,-1.5,1.1);add(3.2,.12,.12,'#333',.2,-1.5,-1.1);
+  const rot=new THREE.Group();rot.position.y=1.4;const b1=new THREE.Mesh(BOX,mat('#222'));b1.scale.set(12,.08,.4);const b2=b1.clone();b2.rotation.y=Math.PI/2;rot.add(b1,b2);b1.castShadow=b2.castShadow=true;g.add(rot);
+  const tr=new THREE.Group();tr.position.set(-6.9,1,.15);const t1=new THREE.Mesh(BOX,mat('#222'));t1.scale.set(.15,2,.05);tr.add(t1);g.add(tr);
+  lightsH=[add(.3,.2,.3,flashA,0,-1.2,.6),add(.3,.2,.3,flashB,0,-1.2,-.6)];return{g,rot,tr}}
+let lightsH=null;
+function addHeli(){const P=player,a=rnd(0,TAU);const m=heliMesh();const h={x:P.x+Math.cos(a)*170,z:P.y+Math.sin(a)*170,y:19,vx:0,vz:0,a:0,g:m.g,rot:m.rot,tr:m.tr,bt:4,snd:0,ph:rnd(0,TAU)};m.g.scale.setScalar(.5);scene.add(m.g);helis.push(h)}
+const RINGG=new THREE.RingGeometry(3.2,4,28).rotateX(-Math.PI/2),BOMBG=new THREE.SphereGeometry(.45,10,8);
+function dropBomb(h){const P=player,T_=1.6;const tx=P.x+P.vx*T_*.9+rnd(-3.5,3.5),tz=P.y+P.vy*T_*.9+rnd(-3.5,3.5);
+  const m=new THREE.Mesh(BOMBG,mat('#141414'));m.castShadow=true;const r=new THREE.Mesh(RINGG,new THREE.MeshBasicMaterial({color:0xff2a1a,transparent:true,opacity:.8,depthWrite:false}));r.position.set(tx,.08,tz);scene.add(m,r);
+  bombs.push({sx:h.x,sz:h.z,sy:h.y-1,tx,tz,t:0,T:T_,m,r});auTone(900,300,.5,.08,'sine')}
+function explode(x,z){const R=8.5;
+  for(let i=0;i<45;i++)emit(x,1,z,rnd(-9,9),rnd(3,13),rnd(-9,9),rnd(.5,1),2.5,6,1,rnd(.3,.75),.1,1);for(let i=0;i<20;i++)smoke(x+rnd(-3,3),z+rnd(-3,3),2.2);
+  const dp=Math.hypot(x-player.x,z-player.y);auBurst(clamp(1.2-dp/150,.15,1),500,1.1);auTone(80,30,.8,clamp(1-dp/150,.1,.8));
+  for(const v of vehs){if(!v.im)continue;const dx=v.x-x,dz=v.y-z,d=Math.hypot(dx,dz);if(d>R+v.r)continue;const k=clamp(1-d/(R+3),0,1);if(k<=0)continue;
+    const J=v.m*9*k;v.vx+=dx/(d||1)*J*v.im;v.vy+=dz/(d||1)*J*v.im;v.w+=rnd(-3,3)*k;
+    if(v===player){if(state==='play'){const dm=Math.round(24*k*k+4);player.hp-=dm;msg('Bomba! -'+Math.round(dm)+' %','bad');if(player.hp<=0){player.hp=0;boom();endGame('Rozmetán vrtulníkem')}}}
+    else if(v.ai){v.dmg+=90000*k;wreckChk(v,false)}}
+  for(const p of peds){if(!p.on||p.st==='fly'||p.st==='down')continue;const dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz);if(d<R){p.st='fly';p.vx=dx/(d||1)*12;p.vz=dz/(d||1)*12;p.vy=8;p.sx=rnd(-9,9);p.sz=rnd(4,9);p.timer=8}}}
+function roadblock(spk){const P=player,sp=Math.hypot(P.vx,P.vy),hx=sp>3?P.vx/sp:Math.cos(P.a),hz=sp>3?P.vy/sp:Math.sin(P.a);
+  let best=null,bs=-1;
+  for(const N of nodes){if(!N.edges.length)continue;const dx=N.x-P.x,dz=N.z-P.y,d=Math.hypot(dx,dz);if(d<85||d>200)continue;const dot=(dx*hx+dz*hz)/d;if(dot<.72||visible(N.x,N.z,12))continue;if(dot>bs){bs=dot;best=N}}
+  if(!best)return false;
+  const dx=best.x-P.x,dz=best.z-P.y;let ax=0,az=0;if(Math.abs(dx)>Math.abs(dz))ax=Math.sign(dx);else az=Math.sign(dz);
+  const e=best.edges.find(e=>e.dx===-ax&&e.dz===-az);if(!e||e.seg.w>20)return false;
+  const hw=e.seg.w/2,cl=(ax!==0?best.hwV:best.hwH)+5,cx=best.x-ax*cl,cz=best.z-az*cl,px=-az,pz=ax;
+  for(const off of[-4.9,0,4.9]){const v=new Veh(wanted>=5&&off===0?'swat':'pol',0,0,0);v.ai={kind:'block',pts:[],stuck:0,rev:0,lost:0,t:0};v.place(cx+px*off,cz+pz*off,Math.atan2(pz,px)+rnd(-.2,.2),0);vehs.push(v)}
+  for(const sd of[-1,1])spawnCop(cx+px*sd*(hw+2)-ax*3,cz+pz*sd*(hw+2)-az*3);
+  if(spk){const sx=cx-ax*14,sz=cz-az*14,lx=ax?.7:hw*2-1,lz=ax?hw*2-1:.7;const m=new THREE.Mesh(BOX,mat('#2b2b2b'));m.scale.set(lx,.12,lz);m.position.set(sx,.06,sz);scene.add(m);
+    spikes.push({x:sx,z:sz,hx:lx/2,hz:lz/2,m})}
+  msg(spk?'Zátaras s ostny!':'Zátaras před tebou!','bad');return true}
+function polTick(dt){
+  const P=player,sp=Math.hypot(P.vx,P.vy);
+  let lv=1;for(let i=1;i<LVLT.length;i++)if(tPlay>=LVLT[i])lv=i;
+  while(wanted<lv){wanted++;msg(LVLMSG[wanted],'bad');if(wanted===4||wanted===6)addHeli()}
+  // patrol cars
+  polT+=dt;const chasers=vehs.filter(v=>v.ai&&v.ai.kind==='pol');const maxC=[0,2,4,5,6,7,9][wanted];
+  if(polT>Math.max(4,12-wanted*1.4)&&chasers.length<maxC){polT=0;const v=addAI(wanted>=5&&Math.random()<.4?'swat':'pol','pol',{x:P.x,y:P.y,min:viewR(),max:240});boostPol(v,wanted)}
+  // foot patrols
+  if(wanted>=2){const cops=peds.filter(p=>p.on&&p.type==='cop').length,maxCops=2+wanted*3;
+    for(const v of chasers){if(v.wreck||cops>=maxCops)continue;if(Math.abs(v.vf)<3&&Math.hypot(v.x-P.x,v.y-P.y)<24&&!(v.copT>T)){v.copT=T+14;const c=Math.cos(v.a),s=Math.sin(v.a);for(const sd of[-1,1])spawnCop(v.x-s*sd*(v.hy+1),v.y+c*sd*(v.hy+1))}}
+    copT+=dt;if(copT>9-wanted&&cops<maxCops){copT=0;const p=peds.find(p=>!p.on);if(p){pedSpawn(p,'cop',{x:P.x,y:P.y,min:35,max:75,vis:true});p.st='chase';p.spd=rnd(4.4,5.2)+wanted*.12}}}
+  // roadblocks
+  if(wanted>=3){blockT+=dt;if(blockT>(wanted>=5?16:24)){if(roadblock(wanted>=5))blockT=0;else blockT-=2}}
+  for(const v of vehs.slice())if(v.ai&&v.ai.kind==='block'&&Math.hypot(v.x-P.x,v.y-P.y)>260)removeVeh(v);
+  for(const k of spikes.slice()){if(Math.hypot(k.x-P.x,k.z-P.y)>260){scene.remove(k.m);spikes.splice(spikes.indexOf(k),1);continue}
+    if(!P.pop&&Math.abs(P.x-k.x)<k.hx+P.hy&&Math.abs(P.y-k.z)<k.hz+P.hy){P.pop=true;msg('Prostřelené pneumatiky!','bad');auBurst(.6,2500,.3,'highpass');for(let i=0;i<20;i++)emit(P.x,.5,P.y,rnd(-5,5),rnd(1,4),rnd(-5,5),.4,.5,.2,1,.9,.4,1)}}
+  if(P.pop&&sp>6&&Math.random()<.3)emit(P.x+rnd(-1,1),.3,P.y+rnd(-1,1),rnd(-2,2),rnd(1,3),rnd(-2,2),.25,.4,.1,1,.8,.3,1);
+  // helicopters
+  for(const h of helis){const lead=1.2;const ox=Math.cos(T*.4+h.ph)*10,oz=Math.sin(T*.4+h.ph)*10;const tx=P.x+P.vx*lead+ox-h.x,tz=P.y+P.vy*lead+oz-h.z;
+    const d=Math.hypot(tx,tz),mx=wanted>=6?36:31,want=Math.min(mx,d*1.2);const dvx=tx/(d||1)*want-h.vx,dvz=tz/(d||1)*want-h.vz,acc=14*dt,dl=Math.hypot(dvx,dvz);
+    if(dl>acc){h.vx+=dvx/dl*acc;h.vz+=dvz/dl*acc}else{h.vx+=dvx;h.vz+=dvz}
+    h.x+=h.vx*dt;h.z+=h.vz*dt;const hv=Math.hypot(h.vx,h.vz);if(hv>2)h.a+=wrapA(Math.atan2(h.vz,h.vx)-h.a)*Math.min(1,dt*2);
+    h.g.position.set(h.x,h.y+Math.sin(T*1.7+h.ph)*.6,h.z);h.g.rotation.set(0,-h.a,0);h.g.rotateZ(-clamp(hv/40,0,.3));
+    h.bt-=dt;if(h.bt<0&&Math.hypot(h.x-P.x,h.z-P.y)<40&&state==='play'){h.bt=wanted>=6?2.8:4;dropBomb(h)}
+    h.snd-=dt;if(h.snd<0){h.snd=.11;const dd=Math.hypot(h.x-P.x,h.z-P.y);if(dd<200)auBurst(.16*(1-dd/200),160,.07)}}
+  for(const b of bombs.slice()){b.t+=dt;const f=Math.min(b.t/b.T,1);b.m.position.set(lerp(b.sx,b.tx,f),lerp(b.sy,.4,f*f),lerp(b.sz,b.tz,f));b.r.material.opacity=.4+.5*Math.abs(Math.sin(b.t*12));
+    if(f>=1){explode(b.tx,b.tz);scene.remove(b.m);scene.remove(b.r);b.r.material.dispose();bombs.splice(bombs.indexOf(b),1)}}
+  // arrest
+  let near=0;for(const v of vehs)if((v.t==='pol'||v.t==='swat')&&!v.wreck&&Math.hypot(v.x-P.x,v.y-P.y)<9)near=1;
+  for(const p of peds)if(p.on&&p.type==='cop'&&(p.st==='chase'||p.st==='walk')&&Math.hypot(p.x-P.x,p.z-P.y)<P.r+1.6)near+=1.5;
+  if(near&&sp<2.5){bustT+=dt*Math.min(near,4);if(bustT>BUST)endGame('Zatčen!')}else bustT=Math.max(0,bustT-dt*1.5);
+}
 function styleTick(){const P=player,sp=Math.hypot(P.vx,P.vy);
   // near misses
   for(const v of vehs){if(v===P||v.wreck)continue;const dx=v.x-P.x,dy=v.y-P.y;
@@ -978,9 +1090,7 @@ function gameTick(dt){
       if(MODES[MODE].time){tLeft-=dt;if(tLeft<=0){tLeft=0;endGame('Čas vypršel')}}
       if(MODE==='clean')score+=Math.hypot(player.vx,player.vy)*dt;
       styleTick();
-      if(MODE==='police'){score=tPlay+tBonus;polT+=dt;const np=vehs.filter(v=>v.t==='pol').length;if(polT>14&&np<12){polT=0;addAI('pol','pol',{x:player.x,y:player.y,min:viewR(),max:240});msg('Další policie!','bad')}
-        const sp=Math.hypot(player.vx,player.vy);let near=false;for(const v of vehs)if(v.t==='pol'&&!v.wreck&&Math.hypot(v.x-player.x,v.y-player.y)<9)near=true;
-        if(near&&sp<2.2){bustT+=dt;if(bustT>2.6)endGame('Zatčen!')}else bustT=Math.max(0,bustT-dt*2)}
+      if(MODE==='police'){score=tPlay+tBonus;polT+=dt;const np=vehs.filter(v=>v.t==='pol').length;polTick(dt)}
     }
   }
   if(state==='over'){overT-=dt;if(overT<=0&&overT>-1){overT=-5;openOver()}}
@@ -996,8 +1106,8 @@ function gameTick(dt){
   const vr=viewR();
   for(const v of vehs){if(v===player||v.t==='tram')continue;const d=Math.hypot(v.x-P.x,v.y-P.y);
     if(v.wreck)v.deadT=(v.deadT||0)+dt;
-    const lim=v.t==='pol'?280:340;
-    if(d>lim||(v.wreck&&v.deadT>6&&!visible(v.x,v.y,8))||(v.ai.lost>10&&!visible(v.x,v.y,8)))spawnOnRoad(v,{x:P.x,y:P.y,min:vr,max:v.t==='pol'?230:310})}
+    if(v.ai.kind==='block')continue;const lim=v.ai.kind==='pol'?280:340;
+    if(d>lim||(v.wreck&&v.deadT>6&&!visible(v.x,v.y,8))||(v.ai.lost>10&&!visible(v.x,v.y,8)))spawnOnRoad(v,{x:P.x,y:P.y,min:vr,max:v.ai.kind==='pol'?230:310})}
   for(const p of peds){if(!p.on)continue;if(Math.hypot(p.x-P.x,p.z-P.y)>290)respawnPed(p)}
 }
 function openOver(){
@@ -1035,6 +1145,7 @@ function frame(now){
     wtex.offset.y-=dt*.03;wtex.offset.x=Math.sin(T*.3)*.02;
   }
   for(const v of vehs)v.sync();
+  if(state!=='pause')for(const h of helis){h.rot.rotation.y+=dt*28;h.tr.rotation.z+=dt*40}
   drawPeds();updParticles(state==='pause'?0:dt);camUpdate(dt);
   if(state==='play'||state==='over'||state==='pause')hud();
   auUpdate(T);
