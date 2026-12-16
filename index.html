@@ -159,6 +159,8 @@ input{font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;border:2p
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+/* police mode was reset after the escalation update: fresh local keys */
+const LK=(k,m)=>k+(m==='police'?'3_':'2_')+m;
 {
 'use strict';
 const $=id=>document.getElementById(id);
@@ -1157,9 +1159,9 @@ addEventListener('resize',onResize);onResize();
 /* ================= LEADERBOARD ================= */
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-function bestOf(m){return Number(lsGet('gta_best2_'+m))||0}
-function setBest(m,v){lsSet('gta_best2_'+m,String(v))}
-function localList(m){try{return JSON.parse(lsGet('gta_lb2_'+m)||'[]')}catch(e){return[]}}
+function bestOf(m){return Number(lsGet(LK('gta_best',m)))||0}
+function setBest(m,v){lsSet(LK('gta_best',m),String(v))}
+function localList(m){try{return JSON.parse(lsGet(LK('gta_lb',m))||'[]')}catch(e){return[]}}
 let DB=null,dbTried=false;
 const dbReady=(async()=>{try{if(window.claude&&typeof window.claude.use==='function'){DB=await window.claude.use('db')}}catch(e){DB=null}dbTried=true;return DB})();
 const withTO=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
@@ -1191,7 +1193,7 @@ $('oform').addEventListener('submit',async e=>{e.preventDefault();
   const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);myId=id;
   const sc=MODE==='police'?Math.round(score*10)/10:Math.floor(score);
   const rec={name,score:sc,t:Date.now()};
-  const loc=localList(MODE);loc.push(Object.assign({id},rec));loc.sort((a,b)=>b.score-a.score);lsSet('gta_lb2_'+MODE,JSON.stringify(loc.slice(0,50)));
+  const loc=localList(MODE);loc.push(Object.assign({id},rec));loc.sort((a,b)=>b.score-a.score);lsSet(LK('gta_lb',MODE),JSON.stringify(loc.slice(0,50)));
   let shared=false,err='',rank='';
   if(useSB()){try{const r=await withTO(sbFetch('scores',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({mode:MODE,name,score:sc})}),10000);const rows=await r.json();if(rows&&rows[0])myId=rows[0].id;shared=true;
     try{const c=await withTO(sbFetch('scores?select=id&mode=eq.'+MODE+'&score=gt.'+sc,{method:'HEAD',headers:{Prefer:'count=exact'}}),8000);const n=Number((c.headers.get('content-range')||'').split('/')[1]);if(n>=0)rank=' Jsi na '+(n+1)+'. místě.'}catch(x){}}catch(x){err='sb'}}
