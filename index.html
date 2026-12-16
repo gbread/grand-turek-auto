@@ -858,7 +858,7 @@ function addTram(rev,s){const T=TRP[rev];const v=new Veh('tram',0,0,0);const[x,z
 /* Everything is synthesised with WebAudio: a layered V8 engine with automatic gearbox,
    stereo-positioned effects with Doppler and distance, and a small generative soundtrack
    whose song follows the situation. */
-const AU={on:true,mus:true,ctx:null,cruise:'cruiseA',overT:-9};
+const AU={on:true,mus:true,ctx:null,engV:.62,cruise:'cruiseA',overT:-9};
 try{AU.on=localStorage.getItem('gta_snd')!=='0';AU.mus=localStorage.getItem('gta_mus')!=='0'}catch(e){}
 const mtof=m=>440*Math.pow(2,(m-69)/12);
 function mkImpulse(C,dur,dec){const n=C.sampleRate*dur|0,b=C.createBuffer(2,n,C.sampleRate),pre=C.sampleRate*.01;for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,dec)*Math.min(1,i/pre)}return b}
@@ -913,24 +913,32 @@ function musSting(){const C=AU.ctx;if(!C||!MU.in)return;const t=C.currentTime+.0
 /* --- engine: V8 harmonics + firing-synchronous combustion noise + gearbox whine, wide stereo --- */
 const EN={rpm:800,g:1,shift:0,lt:0,load:0,pops:[]};
 const GR=[3.5,2.4,1.75,1.32,1.02,.8];
+// one buffer = 10 engine cycles (720° each) of a cross-plane V8 at 1000 rpm: eight uneven exhaust pulses per cycle
+function engBuf(C,onload){const sr=C.sampleRate,cyc=.12,nc=10,n=Math.round(sr*cyc*nc),b=C.createBuffer(1,n,sr),d=b.getChannelData(0);
+  const pat=[1,.8,.94,.68,1,.86,.9,.72],L=Math.round(sr*.016),jit=onload?.05:.16,var_=onload?.1:.4;
+  for(let c=0;c<nc;c++)for(let k=0;k<8;k++){const i0=Math.round((c*8+k+(Math.random()-.5)*jit)*cyc/8*sr),a=pat[k]*(1+(Math.random()-.5)*var_)*(onload?1:Math.random()<.12?1.1:.5);
+    const tr=onload?.0026:.004,nzk=onload?.45:.3;
+    for(let i=0;i<L;i++){const t=i/sr,env=Math.exp(-t/tr)-Math.exp(-t/.00035);d[(i0+i)%n]+=a*(env*(1+(Math.random()*2-1)*nzk))}}
+  let mean=0;for(let i=0;i<n;i++)mean+=d[i];mean/=n;let pk=0;for(let i=0;i<n;i++){d[i]-=mean;pk=Math.max(pk,Math.abs(d[i]))}for(let i=0;i<n;i++)d[i]*=.9/pk;return b}
 function engInit(C){
-  const N=40,re=new Float32Array(N),im=new Float32Array(N);for(let n=1;n<N;n++){let a=1/Math.pow(n,.85);if(n%2===0)a*=1.25;if(n===3)a*=.6;im[n]=a*(Math.random()<.5?-1:1)}
-  const o1=C.createOscillator();o1.setPeriodicWave(C.createPeriodicWave(re,im));
-  const o2=C.createOscillator();o2.type='sawtooth';const g2=C.createGain();g2.gain.value=.3;
-  const o3=C.createOscillator();o3.type='triangle';const g3=C.createGain();g3.gain.value=.25;
-  const sum=C.createGain();sum.gain.value=.55;o1.connect(sum);o2.connect(g2);g2.connect(sum);o3.connect(g3);g3.connect(sum);
-  const sh=C.createWaveShaper();sh.curve=AU.curve;sh.oversample='2x';
-  const lp=C.createBiquadFilter();lp.type='lowpass';lp.Q.value=1.4;const lp2=C.createBiquadFilter();lp2.type='lowpass';lp2.frequency.value=4500;
-  const ns=C.createBufferSource();ns.buffer=AU.nb;ns.loop=true;const nbp=C.createBiquadFilter();nbp.type='bandpass';nbp.Q.value=.9;
-  const am=C.createGain();am.gain.value=.5;const mo=C.createOscillator();mo.type='sawtooth';const md=C.createGain();md.gain.value=.5;mo.connect(md);md.connect(am.gain);
-  const ng=C.createGain();ng.gain.value=.1;ns.connect(nbp);nbp.connect(am);am.connect(ng);
-  sum.connect(sh);sh.connect(lp);lp.connect(lp2);ng.connect(lp2);
-  const eg=C.createGain();eg.gain.value=0;lp2.connect(eg);
+  const src=on=>{const s=C.createBufferSource();s.buffer=engBuf(C,on);s.loop=true;const g=C.createGain();s.connect(g);return{s,g}};
+  const A=src(true),B=src(false);
+  const sum=C.createGain();A.g.connect(sum);B.g.connect(sum);
+  const hp=C.createBiquadFilter();hp.type='highpass';hp.frequency.value=38;
+  const body=C.createBiquadFilter();body.type='peaking';body.frequency.value=95;body.Q.value=.9;body.gain.value=7;   // exhaust volume / cabin boom
+  const pipe=C.createBiquadFilter();pipe.type='peaking';pipe.frequency.value=270;pipe.Q.value=1.3;pipe.gain.value=4; // pipe resonance
+  const notch=C.createBiquadFilter();notch.type='peaking';notch.frequency.value=900;notch.Q.value=1;notch.gain.value=-5; // muffler
+  const lp=C.createBiquadFilter();lp.type='lowpass';lp.Q.value=.6;
+  const pre=C.createGain();pre.gain.value=.8;const sh=C.createWaveShaper();sh.curve=AU.curve;
+  sum.connect(hp);hp.connect(body);body.connect(pipe);pipe.connect(notch);notch.connect(lp);lp.connect(pre);pre.connect(sh);
+  const eg=C.createGain();eg.gain.value=0;sh.connect(eg);
+  // valvetrain / mechanical hiss and gearbox whine, very quiet
+  const ms=C.createBufferSource();ms.buffer=AU.nb;ms.loop=true;const mf=C.createBiquadFilter();mf.type='bandpass';mf.frequency.value=3200;mf.Q.value=.7;const mg=C.createGain();mg.gain.value=0;ms.connect(mf);mf.connect(mg);mg.connect(eg);
   const wo=C.createOscillator();wo.type='sine';const wg=C.createGain();wg.gain.value=0;wo.connect(wg);wg.connect(eg);
-  const pl=C.createStereoPanner();pl.pan.value=-.45;const pr=C.createStereoPanner();pr.pan.value=.45;const dl=C.createDelay(.05);dl.delayTime.value=.007;
+  const pl=C.createStereoPanner();pl.pan.value=-.4;const pr=C.createStereoPanner();pr.pan.value=.4;const dl=C.createDelay(.05);dl.delayTime.value=.006;
   eg.connect(pl);eg.connect(dl);dl.connect(pr);pl.connect(AU.sfx);pr.connect(AU.sfx);
-  for(const o of[o1,o2,o3,mo,wo])o.start();ns.start();
-  Object.assign(EN,{o1,o2,o3,mo,wo,wg,lp,nbp,ng,eg,g2});
+  A.s.start();B.s.start(0,.37);ms.start();wo.start();
+  Object.assign(EN,{A,B,lp,mg,wo,wg,eg});
 }
 function engTick(ct,dt){
   const P=player,play=state==='play'&&count<=0,live=state==='play'||state==='over';
@@ -948,14 +956,12 @@ function engTick(ct,dt){
   if(EN.lt>.7&&thr<.15&&EN.rpm>3000){const n=3+Math.random()*4|0;for(let i=0;i<n;i++)EN.pops.push(T+rnd(.05,.8))}
   EN.lt=thr;
   for(let i=EN.pops.length-1;i>=0;i--)if(T>=EN.pops[i]){EN.pops.splice(i,1);if(live)SFX.pop(rnd(.25,.6))}
-  const f=EN.rpm/60*4;
-  EN.o1.frequency.setTargetAtTime(f,ct,.02);EN.o2.frequency.setTargetAtTime(f/2,ct,.02);EN.o3.frequency.setTargetAtTime(f/4,ct,.02);EN.mo.frequency.setTargetAtTime(f,ct,.02);
-  EN.nbp.frequency.setTargetAtTime(f*3+300,ct,.05);
-  EN.lp.frequency.setTargetAtTime(220+EN.rpm*.28+EN.load*1900,ct,.04);
-  EN.ng.gain.setTargetAtTime(.04+EN.load*.14,ct,.05);
-  EN.g2.gain.setTargetAtTime(.22+(1-EN.load)*.25,ct,.08);
-  EN.wo.frequency.setTargetAtTime(spd*GR[EN.g-1]*42+60,ct,.05);EN.wg.gain.setTargetAtTime(Math.min(spd/40,1)*.012,ct,.1);
-  EN.eg.gain.setTargetAtTime(live?(.13+EN.load*.2+EN.rpm/6300*.1)*(state==='over'?.6:1):0,ct,.06);
+  const r=EN.rpm/1000;EN.A.s.playbackRate.setTargetAtTime(r,ct,.02);EN.B.s.playbackRate.setTargetAtTime(r,ct,.02);
+  EN.A.g.gain.setTargetAtTime(.12+.88*EN.load,ct,.05);EN.B.g.gain.setTargetAtTime(1-.75*EN.load,ct,.05);
+  EN.lp.frequency.setTargetAtTime(380+EN.rpm*.22+EN.load*2000,ct,.04);
+  EN.mg.gain.setTargetAtTime(EN.rpm/6300*.02,ct,.1);
+  EN.wo.frequency.setTargetAtTime(spd*GR[EN.g-1]*42+60,ct,.05);EN.wg.gain.setTargetAtTime(Math.min(spd/40,1)*.006,ct,.1);
+  EN.eg.gain.setTargetAtTime(live?(.1+EN.load*.12+EN.rpm/6300*.08)*AU.engV*(state==='over'?.6:1):0,ct,.06);
 }
 
 /* --- continuous positional loops: tyres, road, wind, traffic, sirens, helicopter --- */
@@ -965,7 +971,7 @@ function loopInit(C){
   LP.t1=mk(AU.nb,'bandpass',1100,9);LP.t2=mk(AU.nb,'bandpass',1700,7);LP.ty=C.createStereoPanner();LP.t1.g.connect(LP.ty);LP.t2.g.connect(LP.ty);LP.ty.connect(AU.sfx);
   LP.rd=mk(AU.bb,'lowpass',180,.7);LP.rd.g.connect(AU.sfx);LP.wd=mk(AU.nb,'bandpass',650,.5);LP.wd.g.connect(AU.sfx);
   LP.tr=[];for(let i=0;i<3;i++){const o=C.createOscillator();o.type='sawtooth';const o2=C.createOscillator();o2.type='square';const g2=C.createGain();g2.gain.value=.5;const f=C.createBiquadFilter();f.type='lowpass';f.frequency.value=380;const g=C.createGain();g.gain.value=0;const p=C.createStereoPanner();o.connect(f);o2.connect(g2);g2.connect(f);f.connect(g);g.connect(p);p.connect(AU.sfx);o.start();o2.start();LP.tr.push({o,o2,g,p})}
-  LP.sr=[];for(let i=0;i<3;i++){const o=C.createOscillator();o.type='square';const bp=C.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1250;bp.Q.value=.8;const sh=C.createWaveShaper();sh.curve=AU.curve;const g=C.createGain();g.gain.value=0;const p=C.createStereoPanner();o.connect(bp);bp.connect(sh);sh.connect(g);g.connect(p);p.connect(AU.sfx);const rs=C.createGain();rs.gain.value=.25;p.connect(rs);rs.connect(AU.rv);o.start();LP.sr.push({o,g,p})}
+  LP.sr=[];for(let i=0;i<3;i++){const o=C.createOscillator();o.type='square';const bp=C.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1250;bp.Q.value=.8;const sh=C.createWaveShaper();sh.curve=AU.curve;const g=C.createGain();g.gain.value=0;const p=C.createStereoPanner();o.connect(bp);bp.connect(sh);sh.connect(g);g.connect(p);p.connect(AU.sfx);const rs=C.createGain();rs.gain.value=.15;p.connect(rs);rs.connect(AU.rv);o.start();LP.sr.push({o,g,p})}
   {const s=C.createBufferSource();s.buffer=AU.bb;s.loop=true;const f=C.createBiquadFilter();f.type='lowpass';f.frequency.value=520;const am=C.createGain();am.gain.value=.55;const lfo=C.createOscillator();lfo.type='square';lfo.frequency.value=17;const ld=C.createGain();ld.gain.value=.45;lfo.connect(ld);ld.connect(am.gain);
    const w=C.createOscillator();w.type='sine';w.frequency.value=430;const wg=C.createGain();wg.gain.value=.05;const g=C.createGain();g.gain.value=0;const p=C.createStereoPanner();s.connect(f);f.connect(am);am.connect(g);w.connect(wg);wg.connect(g);g.connect(p);p.connect(AU.sfx);s.start();lfo.start();w.start();LP.he={g,p,lfo,w}}
 }
@@ -984,11 +990,11 @@ function loopTick(ct){
     if((v.t==='pol'||v.t==='swat')&&d<220&&!(v.ai&&v.ai.kind==='block'))pols.push([d,v]);else if(v.t==='amb'&&d<220)ambs.push([d,v])}
   near.sort((a,b)=>a[0]-b[0]);pols.sort((a,b)=>a[0]-b[0]);ambs.sort((a,b)=>a[0]-b[0]);
   LP.tr.forEach((vc,i)=>{const e=near[i];if(!e){vc.g.gain.setTargetAtTime(0,ct,.1);return}const[d,v]=e,vs=Math.hypot(v.vx,v.vy),f=(38+vs*5.5+Math.max(0,v.thr||0)*14)*dop(v,v.vx,v.vy,P);
-    vc.o.frequency.setTargetAtTime(f,ct,.06);vc.o2.frequency.setTargetAtTime(f*.5,ct,.06);vc.g.gain.setTargetAtTime(.075/(1+Math.pow(d/14,1.5))*(.35+Math.min(vs/14,1)*.65),ct,.08);vc.p.pan.setTargetAtTime(clamp((v.x-P.x)/36,-1,1)*.9,ct,.05)});
-  const sel=[pols[0],pols[1],ambs[0]],quiet=state==='menu'?.35:state==='pause'?0:1;
+    vc.o.frequency.setTargetAtTime(f,ct,.06);vc.o2.frequency.setTargetAtTime(f*.5,ct,.06);vc.g.gain.setTargetAtTime(.045/(1+Math.pow(d/14,1.5))*(.35+Math.min(vs/14,1)*.65),ct,.08);vc.p.pan.setTargetAtTime(clamp((v.x-P.x)/36,-1,1)*.9,ct,.05)});
+  const sel=[pols[0],pols[1],ambs[0]],quiet=state==='menu'?.25:state==='pause'?0:1;
   sel.forEach((e,i)=>{const vc=LP.sr[i];if(!e){vc.g.gain.setTargetAtTime(0,ct,.15);return}const[d,v]=e,ph=(vehs.indexOf(v)*.37)%1;let f;
     if(i<2)f=d<45?1050+380*Math.sin((T+ph)*TAU*3.1):1000+420*Math.sin((T+ph*4)*TAU/3.6);else f=((T+ph)%1.3)<.65?440:587;
-    vc.o.frequency.setTargetAtTime(f*dop(v,v.vx,v.vy,P),ct,i<2?.015:.005);vc.g.gain.setTargetAtTime(quiet*.11/(1+Math.pow(d/30,1.4)),ct,.08);vc.p.pan.setTargetAtTime(clamp((v.x-P.x)/36,-1,1)*.9,ct,.05)});
+    vc.o.frequency.setTargetAtTime(f*dop(v,v.vx,v.vy,P),ct,i<2?.015:.005);vc.g.gain.setTargetAtTime(quiet*.038/(1+Math.pow(d/28,1.5)),ct,.08);vc.p.pan.setTargetAtTime(clamp((v.x-P.x)/36,-1,1)*.9,ct,.05)});
   let hd=1e9,hh=null;for(const h of helis){const d=Math.hypot(h.x-P.x,h.z-P.y);if(d<hd){hd=d;hh=h}}
   if(hh&&act){const k=dop(hh,hh.vx,hh.vz,P);LP.he.g.gain.setTargetAtTime(.55/(1+Math.pow(Math.hypot(hd,hh.y)/30,1.5)),ct,.1);LP.he.p.pan.setTargetAtTime(clamp((hh.x-P.x)/36,-1,1)*.9,ct,.05);LP.he.lfo.frequency.setTargetAtTime(17*k,ct,.1);LP.he.w.frequency.setTargetAtTime(430*k,ct,.1)}
   else LP.he.g.gain.setTargetAtTime(0,ct,.2);
